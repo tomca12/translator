@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#4f46e5" />
+  <title>Translator</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --primary: #4f46e5;
+      --primary-dark: #4338ca;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #1e293b;
+      --muted: #94a3b8;
+      --border: #e2e8f0;
+      --error: #ef4444;
+      --radius: 12px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 24px 16px 140px;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Header */
+    .header { text-align: center; padding: 8px 0; }
+    .header h1 { font-size: 1.5rem; font-weight: 700; color: var(--primary); }
+    .header p { font-size: 0.875rem; color: var(--muted); margin-top: 4px; }
+
+    /* Language selector */
+    .lang-select { display: flex; flex-direction: column; gap: 6px; }
+    .lang-select label {
+      font-size: 0.8rem; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);
+    }
+    .lang-select select {
+      width: 100%; padding: 12px 40px 12px 16px; font-size: 1rem;
+      border: 1px solid var(--border); border-radius: var(--radius);
+      background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
+      color: var(--text); appearance: none; cursor: pointer;
+    }
+    .lang-select select:focus {
+      outline: none; border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+    }
+
+    /* Cards */
+    .cards { display: flex; flex-direction: column; gap: 12px; flex: 1; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; min-height: 100px;
+    }
+    .card--translated { border-color: var(--primary); border-width: 2px; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; }
+    .card-label {
+      display: block; font-size: 0.75rem; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--muted); margin-bottom: 8px;
+    }
+    .card-text { font-size: 1.1rem; line-height: 1.5; word-wrap: break-word; }
+    .card-text.placeholder { color: var(--muted); font-style: italic; }
+
+    /* Replay button */
+    .replay-btn {
+      display: none; align-items: center; justify-content: center;
+      width: 36px; height: 36px; border: none; border-radius: 50%;
+      background: var(--primary); color: white; cursor: pointer;
+      flex-shrink: 0; transition: background 0.2s;
+    }
+    .replay-btn.visible { display: flex; }
+    .replay-btn:active { background: var(--primary-dark); }
+
+    /* Error */
+    .error {
+      text-align: center; color: var(--error); font-size: 0.875rem;
+      padding: 8px; background: #fef2f2; border-radius: var(--radius);
+      display: none;
+    }
+    .error.visible { display: block; }
+
+    /* Mic button */
+    .mic-btn {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      padding: 18px 32px; border: none; border-radius: 60px;
+      background: var(--primary); color: white; cursor: pointer;
+      box-shadow: 0 4px 20px rgba(79, 70, 229, 0.4);
+      transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+      z-index: 10;
+    }
+    .mic-btn:active { transform: translateX(-50%) scale(0.96); }
+    .mic-btn:disabled { opacity: 0.7; cursor: not-allowed; }
+    .mic-btn.listening {
+      background: var(--error);
+      box-shadow: 0 4px 20px rgba(239, 68, 68, 0.4);
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+    .mic-btn svg { display: block; }
+    .mic-label {
+      font-size: 0.8rem; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.05em;
+    }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 4px 20px rgba(239, 68, 68, 0.4); }
+      50% { box-shadow: 0 4px 30px rgba(239, 68, 68, 0.6), 0 0 0 12px rgba(239, 68, 68, 0.1); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <h1>Translator</h1>
+      <p>Speak English &rarr; Hear it translated</p>
+    </header>
+
+    <div class="lang-select">
+      <label for="target-lang">Translate to</label>
+      <select id="target-lang"></select>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <span class="card-label">You said</span>
+        <p id="source-text" class="card-text placeholder">Your words will appear here...</p>
+      </div>
+      <div class="card card--translated">
+        <div class="card-top">
+          <span class="card-label">Translation</span>
+          <button id="replay-btn" class="replay-btn" aria-label="Replay translation">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+          </button>
+        </div>
+        <p id="translated-text" class="card-text placeholder">Translation will appear here...</p>
+      </div>
+    </div>
+
+    <p id="error" class="error"></p>
+
+    <button id="mic-btn" class="mic-btn" aria-label="Start listening">
+      <svg id="mic-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+        <line x1="12" y1="19" x2="12" y2="23" />
+        <line x1="8" y1="23" x2="16" y2="23" />
+      </svg>
+      <span id="mic-label" class="mic-label">Tap to speak</span>
+    </button>
+  </div>
+
+  <script>
+    // ── Language list (sorted alphabetically) ──
+    // To add a new language: { code: 'ISO 639-1 code', name: 'Display name', voice: 'BCP 47 tag' }
+    // Full code list: https://en.wikipedia.org/wiki/List_of_ISO_639-1_codes
+    const LANGUAGES = [
+      { code: 'ar', name: 'Arabic', voice: 'ar-SA' },
+      { code: 'bg', name: 'Bulgarian', voice: 'bg-BG' },
+      { code: 'zh', name: 'Chinese (Simplified)', voice: 'zh-CN' },
+      { code: 'hr', name: 'Croatian', voice: 'hr-HR' },
+      { code: 'cs', name: 'Czech', voice: 'cs-CZ' },
+      { code: 'da', name: 'Danish', voice: 'da-DK' },
+      { code: 'nl', name: 'Dutch', voice: 'nl-NL' },
+      { code: 'fi', name: 'Finnish', voice: 'fi-FI' },
+      { code: 'fr', name: 'French', voice: 'fr-FR' },
+      { code: 'de', name: 'German', voice: 'de-DE' },
+      { code: 'el', name: 'Greek', voice: 'el-GR' },
+      { code: 'he', name: 'Hebrew', voice: 'he-IL' },
+      { code: 'hi', name: 'Hindi', voice: 'hi-IN' },
+      { code: 'hu', name: 'Hungarian', voice: 'hu-HU' },
+      { code: 'id', name: 'Indonesian', voice: 'id-ID' },
+      { code: 'it', name: 'Italian', voice: 'it-IT' },
+      { code: 'ja', name: 'Japanese', voice: 'ja-JP' },
+      { code: 'ko', name: 'Korean', voice: 'ko-KR' },
+      { code: 'ms', name: 'Malay', voice: 'ms-MY' },
+      { code: 'no', name: 'Norwegian', voice: 'nb-NO' },
+      { code: 'pl', name: 'Polish', voice: 'pl-PL' },
+      { code: 'pt', name: 'Portuguese', voice: 'pt-BR' },
+      { code: 'ro', name: 'Romanian', voice: 'ro-RO' },
+      { code: 'ru', name: 'Russian', voice: 'ru-RU' },
+      { code: 'sr', name: 'Serbian', voice: 'sr-RS' },
+      { code: 'sk', name: 'Slovak', voice: 'sk-SK' },
+      { code: 'es', name: 'Spanish', voice: 'es-ES' },
+      { code: 'sv', name: 'Swedish', voice: 'sv-SE' },
+      { code: 'tl', name: 'Tagalog', voice: 'fil-PH' },
+      { code: 'th', name: 'Thai', voice: 'th-TH' },
+      { code: 'tr', name: 'Turkish', voice: 'tr-TR' },
+      { code: 'uk', name: 'Ukrainian', voice: 'uk-UA' },
+      { code: 'vi', name: 'Vietnamese', voice: 'vi-VN' },
+    ];
+
+    // ── DOM references ──
+    const selectEl = document.getElementById('target-lang');
+    const sourceTextEl = document.getElementById('source-text');
+    const translatedTextEl = document.getElementById('translated-text');
+    const micBtn = document.getElementById('mic-btn');
+    const micIcon = document.getElementById('mic-icon');
+    const micLabel = document.getElementById('mic-label');
+    const replayBtn = document.getElementById('replay-btn');
+    const errorEl = document.getElementById('error');
+
+    // ── State ──
+    let isListening = false;
+    let isTranslating = false;
+    let recognition = null;
+    let lastTranslation = '';
+
+    // SVG paths for mic vs stop icons
+    const MIC_SVG = `
+      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+      <line x1="12" y1="19" x2="12" y2="23" />
+      <line x1="8" y1="23" x2="16" y2="23" />`;
+    const STOP_SVG = `<rect x="6" y="6" width="12" height="12" rx="2" />`;
+
+    // ── Populate language dropdown ──
+    LANGUAGES.forEach(lang => {
+      const option = document.createElement('option');
+      option.value = lang.code;
+      option.textContent = lang.name;
+      selectEl.appendChild(option);
+    });
+
+    // ── Helper: get currently selected language object ──
+    function getTargetLang() {
+      return LANGUAGES.find(l => l.code === selectEl.value);
+    }
+
+    // ── Translation via MyMemory (free, no API key) ──
+    async function translateText(text, targetLangCode) {
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|${targetLangCode}`;
+      const response = await fetch(url);
+
+      if (!response.ok) throw new Error('Network error');
+
+      const data = await response.json();
+      if (data.responseStatus !== 200) {
+        throw new Error(data.responseDetails || 'Translation failed');
+      }
+
+      return data.responseData.translatedText;
+    }
+
+    // ── Text-to-speech using browser built-in synthesis ──
+    function speakText(text, voiceLang) {
+      speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = voiceLang;
+      utterance.rate = 0.9;
+      speechSynthesis.speak(utterance);
+    }
+
+    // ── Error display ──
+    function showError(message) {
+      errorEl.textContent = message;
+      errorEl.classList.add('visible');
+    }
+
+    function hideError() {
+      errorEl.classList.remove('visible');
+    }
+
+    // ── UI updates ──
+    function updateUI() {
+      micBtn.classList.toggle('listening', isListening);
+      micIcon.innerHTML = isListening ? STOP_SVG : MIC_SVG;
+      micBtn.disabled = isTranslating;
+
+      if (isListening) {
+        micLabel.textContent = 'Listening...';
+      } else if (isTranslating) {
+        micLabel.textContent = 'Translating...';
+      } else {
+        micLabel.textContent = 'Tap to speak';
+      }
+
+      replayBtn.classList.toggle('visible', lastTranslation !== '');
+    }
+
+    // ── Handle the full translate + speak flow ──
+    async function handleTranslation(text) {
+      const lang = getTargetLang();
+      isTranslating = true;
+      updateUI();
+
+      translatedTextEl.textContent = 'Translating...';
+      translatedTextEl.classList.remove('placeholder');
+
+      try {
+        const translated = await translateText(text, lang.code);
+        lastTranslation = translated;
+        translatedTextEl.textContent = translated;
+        speakText(translated, lang.voice);
+      } catch (err) {
+        showError('Translation failed. Please try again.');
+        translatedTextEl.textContent = 'Translation will appear here...';
+        translatedTextEl.classList.add('placeholder');
+      } finally {
+        isTranslating = false;
+        updateUI();
+      }
+    }
+
+    // ── Speech recognition ──
+    function startListening() {
+      hideError();
+      lastTranslation = '';
+      sourceTextEl.textContent = 'Your words will appear here...';
+      sourceTextEl.classList.add('placeholder');
+      translatedTextEl.textContent = 'Translation will appear here...';
+      translatedTextEl.classList.add('placeholder');
+      updateUI();
+
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        showError('Speech recognition not supported. Please use Chrome.');
+        return;
+      }
+
+      recognition = new SpeechRecognition();
+      recognition.lang = 'en-US';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+
+      recognition.onstart = () => {
+        isListening = true;
+        updateUI();
+      };
+
+      recognition.onresult = (event) => {
+        const transcript = Array.from(event.results)
+          .map(r => r[0].transcript)
+          .join('');
+
+        sourceTextEl.textContent = transcript;
+        sourceTextEl.classList.remove('placeholder');
+
+        const lastResult = event.results[event.results.length - 1];
+        if (lastResult.isFinal) {
+          handleTranslation(transcript);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        isListening = false;
+        updateUI();
+
+        if (event.error === 'no-speech') {
+          showError('No speech detected. Tap the mic and try again.');
+        } else if (event.error === 'not-allowed') {
+          showError('Microphone access denied. Please allow mic permissions.');
+        } else {
+          showError('Speech error: ' + event.error);
+        }
+      };
+
+      recognition.onend = () => {
+        isListening = false;
+        updateUI();
+      };
+
+      recognition.start();
+    }
+
+    function stopListening() {
+      if (recognition) recognition.stop();
+    }
+
+    // ── Event listeners ──
+    micBtn.addEventListener('click', () => {
+      if (isListening) {
+        stopListening();
+      } else {
+        startListening();
+      }
+    });
+
+    replayBtn.addEventListener('click', () => {
+      const lang = getTargetLang();
+      if (lastTranslation) {
+        speakText(lastTranslation, lang.voice);
+      }
+    });
+  </script>
+</body>
+</html>
